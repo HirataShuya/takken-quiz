@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>宅建3分野問題集</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --text-color: #1e293b;
+            --border-color: #e2e8f0;
+            --success-color: #16a34a;
+            --error-color: #dc2626;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background-color: var(--bg-color); color: var(--text-color); line-height: 1.6; padding: 16px; display: flex; justify-content: center; }
+        .app-container { width: 100%; max-width: 480px; min-height: 80vh; display: flex; flex-direction: column; }
+        h1 { font-size: 1.4rem; text-align: center; margin-bottom: 20px; color: #0f172a; }
+        .card { background: var(--card-bg); border-radius: 16px; padding: 20px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05); border: 1px solid var(--border-color); margin-bottom: 16px; }
+        .view { display: none; }
+        .view.active { display: flex; flex-direction: column; }
+        .select-label { font-size: 0.9rem; font-weight: bold; margin-bottom: 6px; display: block; }
+        select { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 1rem; background-color: #fff; margin-bottom: 20px; }
+        .category-btn { background: var(--card-bg); border: 2px solid var(--border-color); padding: 18px; border-radius: 12px; margin-bottom: 12px; font-size: 1.1rem; font-weight: bold; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+        .category-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .category-btn:not(:disabled):active { border-color: var(--primary-color); background-color: #eff6ff; }
+        .quiz-header { display: flex; justify-content: space-between; font-size: 0.85rem; color: #64748b; margin-bottom: 12px; }
+        .difficulty-badge { padding: 2px 8px; border-radius: 4px; font-weight: bold; }
+        .diff-1 { background: #bbf7d0; color: #166534; }
+        .diff-2 { background: #fef08a; color: #854d0e; }
+        .diff-3 { background: #fecaca; color: #991b1b; }
+        .question-text { font-size: 1.05rem; font-weight: 600; margin-bottom: 24px; white-space: pre-wrap; }
+        .options-container { display: flex; flex-direction: column; gap: 12px; }
+        .option-btn { background: #f8fafc; border: 1px solid var(--border-color); padding: 14px; border-radius: 10px; font-size: 0.95rem; text-align: left; cursor: pointer; }
+        .option-btn:active { background: #e2e8f0; }
+        .result-area { margin-top: 20px; padding-top: 20px; border-top: 2px dashed var(--border-color); display: none; }
+        .judgment { font-size: 1.5rem; font-weight: bold; text-align: center; margin-bottom: 12px; }
+        .judgment.correct { color: var(--success-color); }
+        .judgment.incorrect { color: var(--error-color); }
+        .explanation-box { background: #f1f5f9; padding: 12px; border-radius: 8px; font-size: 0.9rem; margin-bottom: 20px; }
+        .primary-action-btn { width: 100%; background: var(--primary-color); color: white; border: none; padding: 14px; border-radius: 10px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+        .nav-btn { background: none; border: none; color: var(--primary-color); font-weight: bold; cursor: pointer; margin-top: 10px; text-align: center; }
+        .loading-text { text-align: center; color: #64748b; font-size: 0.9rem; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <h1>宅建 3分野クラウド問題集</h1>
+    <div id="home-view" class="view active">
+        <div class="card">
+            <label class="select-label">出題パターンの選択</label>
+            <select id="sort-select">
+                <option value="asc">難易度の低い順（基礎から）</option>
+                <option value="desc">難易度の高い順（難問から）</option>
+                <option value="random">ランダム（実戦模擬テスト）</option>
+            </select>
+        </div>
+        <div id="loading-status" class="loading-text">スプレッドシートから問題を同期中...</div>
+        <div id="category-list">
+            <button class="category-btn" id="btn-gyouhou" onclick="startQuiz('宅建業法')" disabled><span>宅建業法</span> <span>➔</span></button>
+            <button class="category-btn" id="btn-kenri" onclick="startQuiz('権利関係')" disabled><span>権利関係</span> <span>➔</span></button>
+            <button class="category-btn" id="btn-hourei" onclick="startQuiz('法令上の制限・税・その他')" disabled><span>法令・税・その他</span> <span>➔</span></button>
+        </div>
+    </div>
+
+    <div id="quiz-view" class="view">
+        <div class="card">
+            <div class="quiz-header">
+                <span id="progress-text">1 / -- 問</span>
+                <span id="difficulty-text" class="difficulty-badge">難易度: ★</span>
+            </div>
+            <div id="question-text" class="question-text">問題文</div>
+            <div id="options-container" class="options-container"></div>
+            <div id="result-area" class="result-area">
+                <div id="judgment" class="judgment">正解！</div>
+                <div class="explanation-box">
+                    <strong>【解説】</strong><br>
+                    <span id="explanation-text">解説文</span>
+                </div>
+                <button id="next-btn" class="primary-action-btn" onclick="nextQuestion()">次の問題へ</button>
+            </div>
+        </div>
+        <button class="nav-btn" onclick="goHome()">一覧に戻る</button>
+    </div>
+</div>
+
+<script>
+    const SPREADSHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1PsV6hi8ZZsgNwLCD5NrxqjGYWBmsDIlQyk1EHmPHfqY/export?format=csv&gid=0";
+    let globalDatabase = [];
+    let currentQuestions = [];
+    let currentQuestionIndex = 0;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        fetch(SPREADSHEET_CSV_URL)
+            .then(res => res.text())
+            .then(csv => {
+                parseCSV(csv);
+                document.getElementById('loading-status').innerText = `✅ 同期完了！合計 ${globalDatabase.length} 問`;
+                document.getElementById('btn-gyouhou').disabled = false;
+                document.getElementById('btn-kenri').disabled = false;
+                document.getElementById('btn-hourei').disabled = false;
+            }).catch(e => {
+                document.getElementById('loading-status').innerText = "❌ 同期失敗。共有設定を確認してください。";
+            });
+    });
+
+    function parseCSV(text) {
+        const lines = text.split(/\r?\n/);
+        for (let i = 1; i < lines.length; i++) {
+            if (!lines[i]) continue;
+            const row = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(item => item.replace(/^"|"$/g, '').trim());
+            if (row.length < 9) continue;
+            globalDatabase.push({
+                category: row[0], difficulty: parseInt(row[1]) || 1, question: row[2],
+                options: [row[3], row[4], row[5], row[6]], correctIndex: parseInt(row[7]) || 0, explanation: row[8]
+            });
+        }
+    }
+
+    function startQuiz(category) {
+        const sortOrder = document.getElementById('sort-select').value;
+        let filtered = globalDatabase.filter(q => q.category === category);
+        if (sortOrder === 'asc') filtered.sort((a, b) => a.difficulty - b.difficulty);
+        else if (sortOrder === 'desc') filtered.sort((a, b) => b.difficulty - a.difficulty);
+        else if (sortOrder === 'random') {
+            for (let i = filtered.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [filtered[i], filtered[j]] = [filtered[j], filtered[i]];
+            }
+        }
+        currentQuestions = filtered;
+        currentQuestionIndex = 0;
+        document.getElementById('home-view').classList.remove('active');
+        document.getElementById('quiz-view').classList.add('active');
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const q = currentQuestions[currentQuestionIndex];
+        document.getElementById('progress-text').innerText = `${currentQuestionIndex + 1} / ${currentQuestions.length} 問`;
+        document.getElementById('difficulty-text').className = `difficulty-badge diff-${q.difficulty}`;
+        document.getElementById('difficulty-text').innerText = `難易度: ${'★'.repeat(q.difficulty)}`;
+        document.getElementById('question-text').innerText = q.question;
+        const container = document.getElementById('options-container');
+        container.innerHTML = '';
+        q.options.forEach((opt, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerText = `${idx + 1}. ${opt}`;
+            btn.onclick = () => checkAnswer(idx);
+            container.appendChild(btn);
+        });
+        document.getElementById('result-area').style.display = 'none';
+    }
+
+    function checkAnswer(idx) {
+        const q = currentQuestions[currentQuestionIndex];
+        const buttons = document.querySelectorAll('.option-btn');
+        buttons.forEach(b => b.disabled = true);
+        const judgment = document.getElementById('judgment');
+        if (idx === q.correctIndex) {
+            judgment.innerText = "〇 正解！";
+            judgment.className = "judgment correct";
+        } else {
+            judgment.innerText = `× 不正解... (正解は ${q.correctIndex + 1})`;
+            judgment.className = "judgment incorrect";
+        }
+        document.getElementById('explanation-text').innerText = q.explanation;
+        document.getElementById('result-area').style.display = 'block';
+        document.getElementById('next-btn').innerText = (currentQuestionIndex === currentQuestions.length - 1) ? "結果を終了して一覧へ" : "次の問題へ";
+    }
+
+    function nextQuestion() {
+        if (currentQuestionIndex < currentQuestions.length - 1) {
+            currentQuestionIndex++;
+            showQuestion();
+        } else goHome();
+    }
+
+    function goHome() {
+        document.getElementById('quiz-view').classList.remove('active');
+        document.getElementById('home-view').classList.add('active');
+    }
+</script>
+</body>
+</html>
